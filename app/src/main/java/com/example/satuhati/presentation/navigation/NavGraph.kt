@@ -239,8 +239,7 @@ fun SatuHatiNavGraph(
 
         composable(Screen.LearningCatalog.route) {
             LearningCatalogScreen(
-                modules = learningUiState.modules,
-                selectedTrimester = learningUiState.selectedTrimester,
+                uiState = learningUiState,
                 userRole = uiState.currentUser?.role ?: UserRole.ISTRI,
                 onSelectTrimester = { trimester ->
                     learningViewModel.selectTrimester(trimester)
@@ -248,6 +247,15 @@ fun SatuHatiNavGraph(
                 onSelectModule = { module ->
                     learningViewModel.selectModule(module)
                     navController.navigate(Screen.ModuleDetail.route)
+                },
+                onOpenHphtDialog = {
+                    learningViewModel.openHphtDialog()
+                },
+                onCloseHphtDialog = {
+                    learningViewModel.closeHphtDialog()
+                },
+                onSaveHpht = { hphtMillis ->
+                    learningViewModel.saveHpht(hphtMillis)
                 }
             )
         }
@@ -255,8 +263,10 @@ fun SatuHatiNavGraph(
         composable(Screen.ModuleDetail.route) {
             ModuleDetailScreen(
                 module = learningUiState.selectedModule,
-                onStartQuiz = {
+                onMarkCompleted = {
                     learningViewModel.markCurrentModuleAsRead()
+                },
+                onStartQuiz = {
                     navController.navigate(Screen.Quiz.route)
                 },
                 onBackClick = {

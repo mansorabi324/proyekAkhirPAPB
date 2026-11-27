@@ -13,5 +13,7 @@ data class LearningModuleEntity(
     val estimatedMinutes: Int,
     val contentBody: String,
     val husbandTips: String,
-    val isRead: Boolean
+    val isRead: Boolean,
+    val readingStatus: String = "NOT_STARTED",
+    val lastReadAt: Long? = null
 )

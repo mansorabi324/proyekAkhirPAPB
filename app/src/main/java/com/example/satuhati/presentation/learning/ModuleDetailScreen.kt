@@ -11,18 +11,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,18 +35,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.satuhati.domain.model.LearningModule
+import com.example.satuhati.domain.model.ModuleReadingStatus
 import com.example.satuhati.ui.theme.PrimaryBlue
 import com.example.satuhati.ui.theme.ScreenBackground
+import com.example.satuhati.ui.theme.StatusSuccess
+import com.example.satuhati.ui.theme.StatusSuccessSoft
 import com.example.satuhati.ui.theme.TextDark
 import com.example.satuhati.ui.theme.TextMuted
 
 @Composable
 fun ModuleDetailScreen(
     module: LearningModule?,
+    onMarkCompleted: () -> Unit,
     onStartQuiz: () -> Unit,
     onBackClick: () -> Unit
 ) {
     if (module == null) return
+
+    val isCompleted = module.readingStatus == ModuleReadingStatus.COMPLETED || module.isRead
 
     Column(
         modifier = Modifier
@@ -57,21 +66,55 @@ fun ModuleDetailScreen(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onBackClick) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Kembali",
-                    tint = TextDark
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(onClick = onBackClick) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Kembali",
+                        tint = TextDark
+                    )
+                }
+                Text(
+                    text = "Modul Bacaan",
+                    color = TextDark,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
                 )
             }
-            Text(
-                text = "Modul Bacaan",
-                color = TextDark,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp
-            )
+
+            // Status Badge
+            if (isCompleted) {
+                Box(
+                    modifier = Modifier
+                        .background(StatusSuccessSoft, CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "✅ Selesai",
+                        color = StatusSuccess,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .background(Color(0xFFFEF3C7), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "📖 Sedang Dibaca",
+                        color = Color(0xFFD97706),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
+                    )
+                }
+            }
         }
 
         // Module Title
@@ -83,18 +126,43 @@ fun ModuleDetailScreen(
             lineHeight = 32.sp
         )
 
-        // Estimated reading time pill
-        Box(
-            modifier = Modifier
-                .background(Color(0xFFE7EBFE), CircleShape)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+        // Estimated reading time pill & Trimester Tag
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "⏱️ Estimasi ${module.estimatedMinutes} menit membaca",
-                color = PrimaryBlue,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp
-            )
+            Box(
+                modifier = Modifier
+                    .background(Color(0xFFE7EBFE), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "⏱️ Estimasi ${module.estimatedMinutes} menit baca",
+                    color = PrimaryBlue,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp
+                )
+            }
+
+            val trimesterLabel = when (module.trimester) {
+                1 -> "Trimester 1"
+                2 -> "Trimester 2"
+                3 -> "Trimester 3"
+                else -> "Pasca Salin"
+            }
+
+            Box(
+                modifier = Modifier
+                    .background(Color(0xFFF1F5F9), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = trimesterLabel,
+                    color = TextDark,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp
+                )
+            }
         }
 
         // Reading Content Paragraphs
@@ -145,33 +213,63 @@ fun ModuleDetailScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
-        // Start Quiz CTA
-        Button(
-            onClick = onStartQuiz,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Action Buttons: Mark Read & Start Quiz
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!isCompleted) {
+                OutlinedButton(
+                    onClick = onMarkCompleted,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    shape = CircleShape
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Selesai",
+                            tint = StatusSuccess,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Tandai Modul Selesai Dibaca",
+                            color = TextDark,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+            }
+
+            Button(
+                onClick = onStartQuiz,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
             ) {
-                Text(
-                    text = "Mulai Kuis Pemahaman",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-                Icon(
-                    imageVector = Icons.Default.PlayArrow,
-                    contentDescription = "Mulai",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (module.questions.isNotEmpty()) "Mulai Kuis Pemahaman (${module.questions.size} Soal)" else "Kuis Pemahaman",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Mulai",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
 

@@ -15,7 +15,7 @@ import com.example.satuhati.domain.repository.ILearningRepository
 import com.example.satuhati.domain.repository.INoteRepository
 import com.example.satuhati.domain.repository.IScheduleRepository
 
-class AppContainer(context: Context) {
+class   AppContainer(context: Context) {
     val database: SatuHatiDatabase by lazy {
         SatuHatiDatabase.getInstance(context)
     }
@@ -54,7 +54,9 @@ class AppContainer(context: Context) {
 
     val learningRepository: ILearningRepository by lazy {
         LearningRepositoryImpl(
-            learningDao = database.learningDao()
+            learningDao = database.learningDao(),
+            quizResultDao = database.quizResultDao(),
+            pregnancyProfileDao = database.pregnancyProfileDao()
         )
     }
 

@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                     uiState.currentUser?.coupleId?.let { cId ->
                         notesViewModel.loadNotes(cId)
                         scheduleViewModel.loadSchedules(cId)
+                        learningViewModel.setCoupleId(cId)
                     }
                 }
 
