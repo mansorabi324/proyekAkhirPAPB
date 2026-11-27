@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,11 +58,18 @@ fun LoginScreen(
     onSendEmailLinkClick: (String) -> Unit,
     onNavigateToRegister: () -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(uiState.lastUsedEmail) }
+    var hasUserEditedEmail by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var isConsentChecked by remember { mutableStateOf(true) }
     var useEmailLinkMode by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.lastUsedEmail) {
+        if (!hasUserEditedEmail && email.isBlank() && uiState.lastUsedEmail.isNotBlank()) {
+            email = uiState.lastUsedEmail
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -161,7 +169,10 @@ fun LoginScreen(
                 )
                 OutlinedTextField(
                     value = email,
-                    onValueChange = { email = it },
+                    onValueChange = {
+                        hasUserEditedEmail = true
+                        email = it
+                    },
                     placeholder = { Text("nama@email.com", color = Color(0xFF94A3B8)) },
                     modifier = Modifier
                         .fillMaxWidth()

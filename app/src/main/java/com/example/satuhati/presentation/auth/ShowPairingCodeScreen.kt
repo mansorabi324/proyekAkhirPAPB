@@ -18,10 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +39,6 @@ import com.example.satuhati.ui.theme.PrimaryBlue
 import com.example.satuhati.ui.theme.PrimarySoftBlue
 import com.example.satuhati.ui.theme.ScreenBackground
 import com.example.satuhati.ui.theme.TextDark
-import com.example.satuhati.ui.theme.TextMuted
 
 @Composable
 fun ShowPairingCodeScreen(
@@ -45,6 +46,7 @@ fun ShowPairingCodeScreen(
     onGenerateNewCode: () -> Unit,
     onAcceptRequest: () -> Unit,
     onRejectRequest: () -> Unit,
+    onLogoutClick: () -> Unit,
     onConnectedNavigate: () -> Unit
 ) {
     LaunchedEffect(uiState.isPairingSuccess) {
@@ -53,14 +55,10 @@ fun ShowPairingCodeScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (uiState.currentCouple == null || uiState.currentCouple.pairingCode.isBlank()) {
-            onGenerateNewCode()
-        }
-    }
-
     val couple = uiState.currentCouple
-    val pairingCode = couple?.pairingCode ?: "MEMUAT..."
+    val pairingCode = couple?.pairingCode?.takeIf { it.isNotBlank() }
+        ?: uiState.currentUser?.pairingCode?.takeIf { it.isNotBlank() }
+        ?: "MEMUAT..."
 
     Column(
         modifier = Modifier
@@ -72,37 +70,60 @@ fun ShowPairingCodeScreen(
     ) {
         // Header
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(PrimarySoftBlue, CircleShape),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(PrimarySoftBlue, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Favorite,
+                        contentDescription = "SATUHATI Logo",
+                        tint = PrimaryBlue,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = "SATUHATI",
+                        color = PrimaryBlue,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        letterSpacing = 0.5.sp
+                    )
+                    Text(
+                        text = "Hubungkan Suami",
+                        color = TextDark,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                }
+            }
+
+            IconButton(onClick = onLogoutClick) {
                 Icon(
-                    imageVector = Icons.Default.Favorite,
-                    contentDescription = "SATUHATI Logo",
-                    tint = PrimaryBlue,
-                    modifier = Modifier.size(18.dp)
+                    imageVector = Icons.Default.Logout,
+                    contentDescription = "Keluar",
+                    tint = Color(0xFFEF4444)
                 )
             }
-            Column {
-                Text(
-                    text = "SATUHATI",
-                    color = PrimaryBlue,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    letterSpacing = 0.5.sp
-                )
-                Text(
-                    text = "Hubungkan Suami",
-                    color = TextDark,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
-            }
+        }
+
+        uiState.errorMessage?.let { msg ->
+            Text(
+                text = msg,
+                color = Color.Red,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
 
         // Section: Invitation Code

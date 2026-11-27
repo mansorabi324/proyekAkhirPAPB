@@ -28,6 +28,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.satuhati.core.common.DateUtils
+import com.example.satuhati.core.common.PregnancyUtils
 import com.example.satuhati.domain.model.PregnancyNote
 import com.example.satuhati.ui.theme.PrimaryBlue
 import com.example.satuhati.ui.theme.PrimaryDarkNavy
@@ -53,8 +55,12 @@ import com.example.satuhati.ui.theme.TrimesterCapsuleText
 @Composable
 fun WifeNotesScreen(
     notes: List<PregnancyNote>,
+    pregnancyStartDate: Long? = null,
     onNavigateToAddNote: () -> Unit
 ) {
+    val pregnancyInfo = remember(pregnancyStartDate) {
+        pregnancyStartDate?.let { PregnancyUtils.calculate(it) }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -81,7 +87,7 @@ fun WifeNotesScreen(
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "Pasangan Trimester 2",
+                                text = pregnancyInfo?.let { "Pasangan Trimester ${it.trimester}" } ?: "Pasangan SatuHati",
                                 color = TrimesterCapsuleText,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp
@@ -94,7 +100,7 @@ fun WifeNotesScreen(
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "Minggu ke-24",
+                                text = pregnancyInfo?.let { "Minggu ke-${it.currentWeek}" } ?: "Tanggal Belum Diatur",
                                 color = StatusWarning,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp

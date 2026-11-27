@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.satuhati.core.common.DateUtils
+import com.example.satuhati.core.common.PregnancyUtils
 import com.example.satuhati.domain.model.PregnancyNote
 import com.example.satuhati.ui.theme.BorderNeutral
 import com.example.satuhati.ui.theme.InputBackground
@@ -64,9 +65,13 @@ import com.example.satuhati.ui.theme.TrimesterCapsuleText
 fun HusbandNotesScreen(
     notes: List<PregnancyNote>,
     coupleId: String?,
+    pregnancyStartDate: Long? = null,
     onMarkAllAsRead: () -> Unit,
     onSendResponse: (String, String) -> Unit
 ) {
+    val pregnancyInfo = remember(pregnancyStartDate) {
+        pregnancyStartDate?.let { PregnancyUtils.calculate(it) }
+    }
     LaunchedEffect(notes) {
         if (notes.any { !it.isReadByHusband }) {
             onMarkAllAsRead()
@@ -99,7 +104,7 @@ fun HusbandNotesScreen(
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "Pasangan Trimester 2",
+                                text = pregnancyInfo?.let { "Pasangan Trimester ${it.trimester}" } ?: "Pasangan SatuHati",
                                 color = TrimesterCapsuleText,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp
@@ -112,7 +117,7 @@ fun HusbandNotesScreen(
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "Minggu ke-24",
+                                text = pregnancyInfo?.let { "Minggu ke-${it.currentWeek}" } ?: "Tanggal Belum Diatur",
                                 color = StatusWarning,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp

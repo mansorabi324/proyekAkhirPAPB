@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.satuhati.domain.model.LearningModule
 import com.example.satuhati.domain.model.ModuleReadingStatus
+import com.example.satuhati.domain.model.PregnancyInfo
 import com.example.satuhati.domain.model.UserRole
 import com.example.satuhati.ui.theme.PrimaryBlue
 import com.example.satuhati.ui.theme.PrimaryDarkNavy
@@ -72,12 +73,22 @@ import kotlin.math.roundToInt
 fun LearningCatalogScreen(
     uiState: LearningUiState,
     userRole: UserRole,
+    pregnancyStartDate: Long? = null,
     onSelectTrimester: (Int) -> Unit,
     onSelectModule: (LearningModule) -> Unit,
     onOpenHphtDialog: () -> Unit,
     onCloseHphtDialog: () -> Unit,
     onSaveHpht: (Long) -> Unit
 ) {
+    val effectivePregnancyInfo = remember(uiState.pregnancyInfo, pregnancyStartDate) {
+        if (uiState.pregnancyInfo.hasPregnancyData) {
+            uiState.pregnancyInfo
+        } else if (pregnancyStartDate != null && pregnancyStartDate > 0L) {
+            PregnancyInfo.calculateFromHpht(pregnancyStartDate)
+        } else {
+            uiState.pregnancyInfo
+        }
+    }
     val filteredModules = uiState.modules.filter { it.trimester == uiState.selectedTrimester }
     val trimesterLabels = listOf(
         1 to "Trimester 1",
@@ -111,14 +122,14 @@ fun LearningCatalogScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (uiState.pregnancyInfo.hasPregnancyData) {
+                            if (effectivePregnancyInfo.hasPregnancyData) {
                                 Box(
                                     modifier = Modifier
                                         .background(TrimesterCapsuleBg, CircleShape)
                                         .padding(horizontal = 12.dp, vertical = 4.dp)
                                 ) {
                                     Text(
-                                        text = "Pasangan ${uiState.pregnancyInfo.displayTrimester}",
+                                        text = "Pasangan ${effectivePregnancyInfo.displayTrimester}",
                                         color = TrimesterCapsuleText,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp
@@ -131,7 +142,7 @@ fun LearningCatalogScreen(
                                         .padding(horizontal = 12.dp, vertical = 4.dp)
                                 ) {
                                     Text(
-                                        text = uiState.pregnancyInfo.displayWeeks,
+                                        text = effectivePregnancyInfo.displayWeeks,
                                         color = StatusWarning,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp
@@ -173,7 +184,7 @@ fun LearningCatalogScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = if (uiState.pregnancyInfo.hasPregnancyData) "Ubah Usia" else "Atur Usia",
+                                text = if (effectivePregnancyInfo.hasPregnancyData) "Ubah Usia" else "Atur Usia",
                                 color = Color.White,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -196,6 +207,7 @@ fun LearningCatalogScreen(
                             )
                             Text(
                                 text = "Modul singkat terpadu khusus Bunda & Suami Siaga",
+                                modifier = Modifier.fillMaxWidth(0.6f),
                                 color = TrimesterCapsuleText,
                                 fontSize = 13.sp
                             )
@@ -258,7 +270,7 @@ fun LearningCatalogScreen(
                         ) {
                             items(trimesterLabels) { (tNum, label) ->
                                 val isSelected = uiState.selectedTrimester == tNum
-                                val isPersonalizedTrimester = uiState.pregnancyInfo.hasPregnancyData && uiState.pregnancyInfo.currentTrimester == tNum
+                                val isPersonalizedTrimester = effectivePregnancyInfo.hasPregnancyData && effectivePregnancyInfo.currentTrimester == tNum
 
                                 Box(
                                     modifier = Modifier
@@ -318,7 +330,7 @@ fun LearningCatalogScreen(
     // HPHT & Gestational Age Dialog
     if (uiState.showHphtDialog) {
         HphtSetupDialog(
-            currentWeeks = uiState.pregnancyInfo.gestationalAgeWeeks ?: 12,
+            currentWeeks = effectivePregnancyInfo.gestationalAgeWeeks ?: 12,
             onDismiss = onCloseHphtDialog,
             onSave = onSaveHpht
         )

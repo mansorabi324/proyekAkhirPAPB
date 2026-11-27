@@ -18,5 +18,6 @@ data class Couple(
     val husbandEmail: String? = null,
     val pairingCode: String = "",
     val status: CoupleStatus = CoupleStatus.CODE_GENERATED,
+    val pregnancyStartDate: Long? = null,
     val createdAt: Long = System.currentTimeMillis()
 )

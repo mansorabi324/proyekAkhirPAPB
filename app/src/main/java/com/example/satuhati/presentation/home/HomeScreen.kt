@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +38,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.satuhati.core.common.DateUtils
+import com.example.satuhati.core.common.PregnancyUtils
 import com.example.satuhati.domain.model.Couple
 import com.example.satuhati.domain.model.User
 import com.example.satuhati.domain.model.UserRole
@@ -56,10 +59,14 @@ fun HomeScreen(
     onNavigateToLearning: () -> Unit,
     onNavigateToSchedule: () -> Unit,
     onNavigateToHusbandPrep: () -> Unit,
+    onNavigateToProfile: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isWife = currentUser?.role == UserRole.ISTRI
     val partnerName = if (isWife) currentCouple?.husbandName ?: "Suami" else currentCouple?.wifeName ?: "Istri"
+    val pregnancyInfo = remember(currentCouple?.pregnancyStartDate) {
+        currentCouple?.pregnancyStartDate?.let { PregnancyUtils.calculate(it) }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -115,17 +122,88 @@ fun HomeScreen(
         // Pregnancy Hero Card
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (pregnancyInfo == null && isWife) {
+                            Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { onNavigateToProfile() }
+                        } else {
+                            Modifier
+                        }
+                    ),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = DarkNavy),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    if (pregnancyInfo != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.White.copy(alpha = 0.15f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "TRIMESTER ${pregnancyInfo.trimester}",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            Text(
+                                text = "Minggu ke-${pregnancyInfo.currentWeek}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFF2A93C)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Text(
+                            text = pregnancyInfo.babySizeTitle,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = pregnancyInfo.milestoneDescription,
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.85f),
+                            lineHeight = 17.sp
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        LinearProgressIndicator(
+                            progress = { pregnancyInfo.progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp)),
+                            color = Color(0xFFF2A93C),
+                            trackColor = Color.White.copy(alpha = 0.2f)
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = "Perkiraan Hari Lahir: ${DateUtils.formatDateOnly(pregnancyInfo.dueDateMillis)} (${pregnancyInfo.daysRemaining} Hari Lagi)",
+                            fontSize = 11.sp,
+                            color = Color.White.copy(alpha = 0.75f)
+                        )
+                    } else {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
@@ -133,58 +211,53 @@ fun HomeScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "TRIMESTER 2",
+                                text = "INFO KEHAMILAN",
                                 color = Color.White,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
 
+                        Spacer(modifier = Modifier.height(12.dp))
+
                         Text(
-                            text = "Minggu ke-18",
-                            fontSize = 14.sp,
+                            text = "Tanggal Kehamilan Belum Diatur",
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFF2A93C)
+                            color = Color.White
                         )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = if (isWife) {
+                                "Atur tanggal mulai kehamilan (HPHT) agar aplikasi dapat menghitung usia kandungan dan perkiraan hari lahir si kecil."
+                            } else {
+                                "Minta istri untuk mengatur tanggal mulai kehamilan di halaman Akun agar perkembangan si kecil dapat dipantau bersama."
+                            },
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.85f),
+                            lineHeight = 17.sp
+                        )
+
+                        if (isWife) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFF2A93C))
+                                    .clickable { onNavigateToProfile() }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "Atur Tanggal Sekarang",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DarkNavy
+                                )
+                            }
+                        }
                     }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = "Si Kecil Seukuran Buah Mangga 🥭",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = "Pendengaran janin semakin berkembang! Ayah dan Ibu dianjurkan mulai rutin mengajak si kecil berbicara.",
-                        fontSize = 12.sp,
-                        color = Color.White.copy(alpha = 0.85f),
-                        lineHeight = 17.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    LinearProgressIndicator(
-                        progress = { 0.45f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        color = Color(0xFFF2A93C),
-                        trackColor = Color.White.copy(alpha = 0.2f)
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = "Perkiraan Hari Lahir: 154 Hari Lagi",
-                        fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.7f)
-                    )
                 }
             }
         }

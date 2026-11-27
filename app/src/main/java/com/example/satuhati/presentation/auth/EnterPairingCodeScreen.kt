@@ -17,10 +17,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -49,6 +51,7 @@ import com.example.satuhati.ui.theme.TextMuted
 fun EnterPairingCodeScreen(
     uiState: AuthUiState,
     onSubmitCode: (String) -> Unit,
+    onLogoutClick: () -> Unit,
     onConnectedNavigate: () -> Unit
 ) {
     var code by remember { mutableStateOf("") }
@@ -72,35 +75,49 @@ fun EnterPairingCodeScreen(
     ) {
         // Header
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(PrimarySoftBlue, CircleShape),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Favorite,
-                    contentDescription = "SATUHATI Logo",
-                    tint = PrimaryBlue,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(PrimarySoftBlue, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Favorite,
+                        contentDescription = "SATUHATI Logo",
+                        tint = PrimaryBlue,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = "SATUHATI",
+                        color = PrimaryBlue,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        letterSpacing = 0.5.sp
+                    )
+                    Text(
+                        text = "Hubungkan Istri",
+                        color = TextDark,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                }
             }
-            Column {
-                Text(
-                    text = "SATUHATI",
-                    color = PrimaryBlue,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    letterSpacing = 0.5.sp
-                )
-                Text(
-                    text = "Hubungkan Istri",
-                    color = TextDark,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
+
+            IconButton(onClick = onLogoutClick) {
+                Icon(
+                    imageVector = Icons.Default.Logout,
+                    contentDescription = "Keluar",
+                    tint = Color(0xFFEF4444)
                 )
             }
         }

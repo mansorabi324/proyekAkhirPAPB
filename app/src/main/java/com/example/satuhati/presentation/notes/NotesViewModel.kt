@@ -6,6 +6,7 @@ import com.example.satuhati.core.common.Resource
 import com.example.satuhati.domain.model.PregnancyNote
 import com.example.satuhati.domain.model.User
 import com.example.satuhati.domain.repository.INoteRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,9 +29,14 @@ class NotesViewModel(
     private val _uiState = MutableStateFlow(NotesUiState())
     val uiState: StateFlow<NotesUiState> = _uiState.asStateFlow()
 
+    private var notesJob: Job? = null
+    private var loadedCoupleId: String? = null
+
     fun loadNotes(coupleId: String) {
-        if (coupleId.isBlank()) return
-        noteRepository.getNotes(coupleId)
+        if (coupleId.isBlank() || loadedCoupleId == coupleId) return
+        loadedCoupleId = coupleId
+        notesJob?.cancel()
+        notesJob = noteRepository.getNotes(coupleId)
             .onEach { noteList ->
                 _uiState.value = _uiState.value.copy(
                     notes = noteList,
@@ -38,6 +44,13 @@ class NotesViewModel(
                 )
             }
             .launchIn(viewModelScope)
+    }
+
+    fun clear() {
+        notesJob?.cancel()
+        notesJob = null
+        loadedCoupleId = null
+        _uiState.value = NotesUiState()
     }
 
     fun addNote(coupleId: String, currentUser: User, mood: String, content: String) {

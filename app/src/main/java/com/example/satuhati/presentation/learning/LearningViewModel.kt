@@ -7,6 +7,7 @@ import com.example.satuhati.domain.model.ModuleReadingStatus
 import com.example.satuhati.domain.model.PregnancyInfo
 import com.example.satuhati.domain.model.QuizResult
 import com.example.satuhati.domain.repository.ILearningRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +53,7 @@ class LearningViewModel(
 
     private var hasAutoSelectedTrimesterFromPregnancy = false
     private var currentCoupleId: String? = null
+    private var pregnancyInfoJob: Job? = null
 
     init {
         observeModules()
@@ -61,6 +63,9 @@ class LearningViewModel(
     }
 
     fun setCoupleId(coupleId: String?) {
+        if (currentCoupleId != coupleId) {
+            hasAutoSelectedTrimesterFromPregnancy = false
+        }
         currentCoupleId = coupleId
         loadPregnancyInfo(coupleId)
     }
@@ -122,7 +127,8 @@ class LearningViewModel(
     }
 
     fun loadPregnancyInfo(coupleId: String?) {
-        learningRepository.getPregnancyInfo(coupleId)
+        pregnancyInfoJob?.cancel()
+        pregnancyInfoJob = learningRepository.getPregnancyInfo(coupleId)
             .onEach { pInfo ->
                 val shouldUpdateSelectedTrimester = !hasAutoSelectedTrimesterFromPregnancy && pInfo.hasPregnancyData && pInfo.currentTrimester != null
                 if (shouldUpdateSelectedTrimester) {
@@ -248,7 +254,11 @@ class LearningViewModel(
     }
 
     fun saveHpht(hphtMillis: Long) {
-        val coupleId = currentCoupleId ?: "default_couple"
+        val coupleId = currentCoupleId
+        if (coupleId.isNullOrBlank()) {
+            _uiState.value = _uiState.value.copy(showHphtDialog = false)
+            return
+        }
         viewModelScope.launch {
             learningRepository.saveHpht(coupleId, hphtMillis)
             _uiState.value = _uiState.value.copy(showHphtDialog = false)

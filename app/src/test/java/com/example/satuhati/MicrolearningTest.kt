@@ -1,6 +1,6 @@
 package com.example.satuhati
 
-import com.example.satuhati.data.local.entity.QuizResultEntity
+import com.example.satuhati.data.remote.service.FirestoreLearningService
 import com.example.satuhati.data.repository.LearningRepositoryImpl
 import com.example.satuhati.domain.model.ModuleReadingStatus
 import com.example.satuhati.domain.model.PregnancyInfo
@@ -68,7 +68,7 @@ class MicrolearningTest {
     }
 
     @Test
-    fun testQuizResultEntity_mappingAndPreservation() {
+    fun testQuizResultFirestore_mappingAndPreservation() {
         val domain = QuizResult(
             resultId = "res-123",
             moduleId = "mod-t1-nutrisi-folat",
@@ -81,17 +81,17 @@ class MicrolearningTest {
             completedAt = 1700000000000L
         )
 
-        val entity = QuizResultEntity.fromDomain(domain)
-        assertEquals("res-123", entity.resultId)
-        assertEquals("mod-t1-nutrisi-folat", entity.moduleId)
-        assertEquals(100, entity.score)
-        assertEquals(1, entity.totalQuestions)
-        assertEquals(1, entity.correctCount)
-        assertTrue(entity.isPassed)
-        assertEquals("Orang Tua Siaga & Tanggap", entity.achievementBadge)
-        assertEquals(1700000000000L, entity.completedAt)
+        val serialized = FirestoreLearningService.quizResultToMap(domain)
+        assertEquals("res-123", serialized["resultId"])
+        assertEquals("mod-t1-nutrisi-folat", serialized["moduleId"])
+        assertEquals(100, serialized["score"])
+        assertEquals(1, serialized["totalQuestions"])
+        assertEquals(1, serialized["correctCount"])
+        assertEquals(true, serialized["isPassed"])
+        assertEquals("Orang Tua Siaga & Tanggap", serialized["achievementBadge"])
+        assertEquals(1700000000000L, serialized["completedAt"])
 
-        val restoredDomain = entity.toDomain()
+        val restoredDomain = FirestoreLearningService.quizResultFromMap(serialized)
         assertEquals(domain.resultId, restoredDomain.resultId)
         assertEquals(domain.moduleId, restoredDomain.moduleId)
         assertEquals(domain.score, restoredDomain.score)

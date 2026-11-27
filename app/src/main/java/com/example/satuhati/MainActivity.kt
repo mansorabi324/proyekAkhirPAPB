@@ -77,11 +77,16 @@ class MainActivity : ComponentActivity() {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = navBackStackEntry?.destination?.route
 
-                LaunchedEffect(uiState.currentUser?.coupleId) {
-                    uiState.currentUser?.coupleId?.let { cId ->
-                        notesViewModel.loadNotes(cId)
-                        scheduleViewModel.loadSchedules(cId)
-                        learningViewModel.setCoupleId(cId)
+                LaunchedEffect(uiState.currentUser?.coupleId, uiState.currentCouple?.status) {
+                    val coupleId = uiState.currentUser?.coupleId
+                    if (!coupleId.isNullOrBlank() && uiState.currentCouple?.status == com.example.satuhati.domain.model.CoupleStatus.CONNECTED) {
+                        notesViewModel.loadNotes(coupleId)
+                        scheduleViewModel.loadSchedules(coupleId)
+                        learningViewModel.setCoupleId(coupleId)
+                    } else if (uiState.currentUser == null) {
+                        notesViewModel.clear()
+                        scheduleViewModel.clear()
+                        learningViewModel.setCoupleId(null)
                     }
                 }
 

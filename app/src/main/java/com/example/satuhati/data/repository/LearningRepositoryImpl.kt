@@ -1,40 +1,29 @@
 package com.example.satuhati.data.repository
 
-import android.util.Log
-import com.example.satuhati.data.local.dao.LearningDao
-import com.example.satuhati.data.local.dao.PregnancyProfileDao
-import com.example.satuhati.data.local.dao.QuizResultDao
-import com.example.satuhati.data.local.entity.LearningModuleEntity
-import com.example.satuhati.data.local.entity.PregnancyProfileEntity
-import com.example.satuhati.data.local.entity.QuizResultEntity
+import com.example.satuhati.data.remote.service.FirebaseAuthService
+import com.example.satuhati.data.remote.service.FirestoreCoupleService
+import com.example.satuhati.data.remote.service.FirestoreLearningService
 import com.example.satuhati.domain.model.LearningModule
 import com.example.satuhati.domain.model.ModuleReadingStatus
 import com.example.satuhati.domain.model.PregnancyInfo
 import com.example.satuhati.domain.model.QuizQuestion
 import com.example.satuhati.domain.model.QuizResult
 import com.example.satuhati.domain.repository.ILearningRepository
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LearningRepositoryImpl(
-    private val learningDao: LearningDao,
-    private val quizResultDao: QuizResultDao,
-    private val pregnancyProfileDao: PregnancyProfileDao,
-    private val externalScope: CoroutineScope? = null
+    private val authService: FirebaseAuthService,
+    private val firestoreLearningService: FirestoreLearningService,
+    private val firestoreCoupleService: FirestoreCoupleService
 ) : ILearningRepository {
-
-    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
-        Log.e("LearningRepository", "Unhandled coroutine error", throwable)
-    }
-    private val scope: CoroutineScope = externalScope ?: CoroutineScope(Dispatchers.IO + SupervisorJob() + exceptionHandler)
 
     val staticModules: List<LearningModule> = listOf(
         // ==========================================
@@ -639,112 +628,94 @@ class LearningRepositoryImpl(
         )
     )
 
-    init {
-        // Seed or sync modules into database safely
-        scope.launch {
-            try {
-                val entities = staticModules.map {
-                    LearningModuleEntity(
-                        id = it.id,
-                        trimester = it.trimester,
-                        title = it.title,
-                        summary = it.summary,
-                        estimatedMinutes = it.estimatedMinutes,
-                        contentBody = it.contentSections.joinToString("\n\n"),
-                        husbandTips = it.husbandTips,
-                        isRead = it.isRead,
-                        readingStatus = it.readingStatus.name,
-                        lastReadAt = it.lastReadAt
-                    )
-                }
-                learningDao.insertModules(entities)
-            } catch (e: Throwable) {
-                Log.e("LearningRepository", "Error seeding learning modules: ${e.message}", e)
-            }
-        }
-    }
-
     override fun getModules(): Flow<List<LearningModule>> {
-        return combine(
-            learningDao.getAllModules(),
-            quizResultDao.getAllQuizResults()
-        ) { entities, quizResults ->
-            val entityMap = entities.associateBy { it.id }
-            val latestQuizMap = quizResults.groupBy { it.moduleId }
-                .mapValues { entry -> entry.value.maxByOrNull { it.completedAt } }
+        return authService.observeAuthState().flatMapLatest { firebaseUser ->
+            if (firebaseUser == null) {
+                flowOf(staticModules)
+            } else {
+                combine(
+                    firestoreLearningService.observeModuleProgress(firebaseUser.uid),
+                    firestoreLearningService.observeQuizResults(firebaseUser.uid)
+                ) { progressMap, quizResults ->
+                    val latestQuizMap = quizResults
+                        .groupBy { it.moduleId }
+                        .mapValues { entry -> entry.value.maxByOrNull { it.completedAt } }
 
-            staticModules.map { staticMod ->
-                val entity = entityMap[staticMod.id]
-                val latestQuiz = latestQuizMap[staticMod.id]
+                    staticModules.map { staticMod ->
+                        val progress = progressMap[staticMod.id]
+                        val latestQuiz = latestQuizMap[staticMod.id]
+                        val readingStatus = progress?.readingStatus ?: ModuleReadingStatus.NOT_STARTED
 
-                val readingStatus = when (entity?.readingStatus) {
-                    ModuleReadingStatus.COMPLETED.name -> ModuleReadingStatus.COMPLETED
-                    ModuleReadingStatus.READING.name -> ModuleReadingStatus.READING
-                    else -> if (entity?.isRead == true) ModuleReadingStatus.COMPLETED else ModuleReadingStatus.NOT_STARTED
+                        staticMod.copy(
+                            isRead = readingStatus == ModuleReadingStatus.COMPLETED,
+                            readingStatus = readingStatus,
+                            lastReadAt = progress?.lastReadAt,
+                            latestScore = latestQuiz?.score,
+                            isQuizPassed = latestQuiz?.isPassed
+                        )
+                    }
                 }
-
-                staticMod.copy(
-                    isRead = readingStatus == ModuleReadingStatus.COMPLETED,
-                    readingStatus = readingStatus,
-                    lastReadAt = entity?.lastReadAt,
-                    latestScore = latestQuiz?.score,
-                    isQuizPassed = latestQuiz?.isPassed
-                )
             }
         }
     }
 
-    override fun getModuleById(id: String): Flow<LearningModule?> = flow {
-        val static = staticModules.find { it.id == id }
-        emit(static)
+    override fun getModuleById(id: String): Flow<LearningModule?> {
+        return getModules().map { modules ->
+            modules.find { it.id == id }
+        }
     }
 
     override suspend fun updateReadingStatus(id: String, status: ModuleReadingStatus) {
+        val uid = authService.currentUser?.uid ?: return
         withContext(Dispatchers.IO) {
-            learningDao.updateReadingStatus(id, status.name, System.currentTimeMillis())
+            firestoreLearningService.updateReadingStatus(uid, id, status)
         }
     }
 
     override suspend fun markModuleAsRead(id: String) {
+        val uid = authService.currentUser?.uid ?: return
         withContext(Dispatchers.IO) {
-            learningDao.markAsRead(id, System.currentTimeMillis())
+            firestoreLearningService.markModuleAsRead(uid, id)
         }
     }
 
     override suspend fun saveQuizResult(result: QuizResult) {
+        val uid = authService.currentUser?.uid ?: return
         withContext(Dispatchers.IO) {
-            val entity = QuizResultEntity.fromDomain(result)
-            quizResultDao.insertQuizResult(entity)
-            // Also update module reading status as completed when quiz is done
-            learningDao.markAsRead(result.moduleId, System.currentTimeMillis())
+            firestoreLearningService.saveQuizResult(uid, result)
         }
     }
 
     override fun getQuizResults(): Flow<List<QuizResult>> {
-        return quizResultDao.getAllQuizResults().map { list ->
-            list.map { it.toDomain() }
+        return authService.observeAuthState().flatMapLatest { firebaseUser ->
+            if (firebaseUser == null) {
+                flowOf(emptyList())
+            } else {
+                firestoreLearningService.observeQuizResults(firebaseUser.uid)
+            }
         }
     }
 
     override fun getQuizResultsForModule(moduleId: String): Flow<List<QuizResult>> {
-        return quizResultDao.getQuizResultsByModule(moduleId).map { list ->
-            list.map { it.toDomain() }
+        return getQuizResults().map { list ->
+            list.filter { it.moduleId == moduleId }
         }
     }
 
     override fun getLatestQuizResult(): Flow<QuizResult?> {
-        return quizResultDao.getLatestQuizResult().map { it?.toDomain() }
+        return getQuizResults().map { list ->
+            list.firstOrNull()
+        }
     }
 
     override fun getPregnancyInfo(coupleId: String?): Flow<PregnancyInfo> {
-        val flow = if (coupleId.isNullOrBlank()) {
-            pregnancyProfileDao.getLatestProfile()
-        } else {
-            pregnancyProfileDao.getProfile(coupleId)
+        if (coupleId.isNullOrBlank()) {
+            return flowOf(PregnancyInfo(hasPregnancyData = false))
         }
-        return flow.map { entity ->
-            if (entity != null && entity.hphtMillis > 0) {
-                PregnancyInfo.calculateFromHpht(entity.hphtMillis)
+        return firestoreCoupleService.observeCouple(coupleId).map { couple ->
+            val hphtMillis = couple?.pregnancyStartDate
+            if (hphtMillis != null && hphtMillis > 0L) {
+                PregnancyInfo.calculateFromHpht(hphtMillis)
             } else {
                 PregnancyInfo(hasPregnancyData = false)
             }
@@ -752,15 +723,9 @@ class LearningRepositoryImpl(
     }
 
     override suspend fun saveHpht(coupleId: String, hphtMillis: Long) {
+        if (coupleId.isBlank()) return
         withContext(Dispatchers.IO) {
-            val id = coupleId.ifBlank { "default_couple" }
-            pregnancyProfileDao.insertOrUpdateProfile(
-                PregnancyProfileEntity(
-                    coupleId = id,
-                    hphtMillis = hphtMillis,
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
+            firestoreCoupleService.updatePregnancyStartDate(coupleId, hphtMillis)
         }
     }
 }

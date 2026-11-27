@@ -1,9 +1,10 @@
 package com.example.satuhati.core.di
 
 import android.content.Context
-import com.example.satuhati.data.local.SatuHatiDatabase
+import com.example.satuhati.data.local.AuthPreferencesDataStore
 import com.example.satuhati.data.remote.service.FirebaseAuthService
 import com.example.satuhati.data.remote.service.FirestoreCoupleService
+import com.example.satuhati.data.remote.service.FirestoreLearningService
 import com.example.satuhati.data.remote.service.FirestoreNoteService
 import com.example.satuhati.data.remote.service.FirestoreScheduleService
 import com.example.satuhati.data.repository.AuthRepositoryImpl
@@ -15,9 +16,10 @@ import com.example.satuhati.domain.repository.ILearningRepository
 import com.example.satuhati.domain.repository.INoteRepository
 import com.example.satuhati.domain.repository.IScheduleRepository
 
-class   AppContainer(context: Context) {
-    val database: SatuHatiDatabase by lazy {
-        SatuHatiDatabase.getInstance(context)
+class AppContainer(context: Context) {
+
+    val authPreferencesDataStore: AuthPreferencesDataStore by lazy {
+        AuthPreferencesDataStore(context.applicationContext)
     }
 
     val firebaseAuthService: FirebaseAuthService by lazy {
@@ -36,34 +38,35 @@ class   AppContainer(context: Context) {
         FirestoreScheduleService()
     }
 
+    val firestoreLearningService: FirestoreLearningService by lazy {
+        FirestoreLearningService()
+    }
+
     val authRepository: IAuthRepository by lazy {
         AuthRepositoryImpl(
             authService = firebaseAuthService,
             firestoreService = firestoreCoupleService,
-            userDao = database.userDao(),
-            coupleDao = database.coupleDao()
+            authPreferencesDataStore = authPreferencesDataStore
         )
     }
 
     val noteRepository: INoteRepository by lazy {
         NoteRepositoryImpl(
-            firestoreService = firestoreNoteService,
-            noteDao = database.noteDao()
+            firestoreService = firestoreNoteService
         )
     }
 
     val learningRepository: ILearningRepository by lazy {
         LearningRepositoryImpl(
-            learningDao = database.learningDao(),
-            quizResultDao = database.quizResultDao(),
-            pregnancyProfileDao = database.pregnancyProfileDao()
+            authService = firebaseAuthService,
+            firestoreLearningService = firestoreLearningService,
+            firestoreCoupleService = firestoreCoupleService
         )
     }
 
     val scheduleRepository: IScheduleRepository by lazy {
         ScheduleRepositoryImpl(
-            firestoreService = firestoreScheduleService,
-            scheduleDao = database.scheduleDao()
+            firestoreService = firestoreScheduleService
         )
     }
 }

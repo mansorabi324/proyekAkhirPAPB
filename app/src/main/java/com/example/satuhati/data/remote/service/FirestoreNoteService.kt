@@ -34,6 +34,7 @@ class FirestoreNoteService(
 
     suspend fun markAllNotesAsRead(coupleId: String) {
         val snapshot = notesCollection(coupleId).whereEqualTo("isReadByHusband", false).get().await()
+        if (snapshot.isEmpty) return
         val batch = firestore.batch()
         for (doc in snapshot.documents) {
             batch.update(doc.reference, "isReadByHusband", true)
@@ -56,11 +57,10 @@ class FirestoreNoteService(
             .orderBy("dateMillis", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    trySend(emptyList())
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
-                    val notes = snapshot.documents.mapNotNull { doc ->
+                    val notes = snapshot.documents.map { doc ->
                         PregnancyNote(
                             id = doc.getString("id") ?: doc.id,
                             coupleId = doc.getString("coupleId") ?: coupleId,

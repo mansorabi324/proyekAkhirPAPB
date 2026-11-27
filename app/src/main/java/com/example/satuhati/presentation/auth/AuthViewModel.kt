@@ -18,44 +18,63 @@ import kotlinx.coroutines.launch
 data class AuthUiState(
     val currentUser: User? = null,
     val currentCouple: Couple? = null,
+    val lastUsedEmail: String = "",
+    val isSessionInitializing: Boolean = true,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val emailLinkSent: Boolean = false,
     val isLoginSuccess: Boolean = false,
     val isRegisterSuccess: Boolean = false,
-    val isPairingSuccess: Boolean = false
+    val isPairingSuccess: Boolean = false,
+    val isUpdatingPregnancyDate: Boolean = false,
+    val isPregnancyDateSaved: Boolean = false
 )
 
 class AuthViewModel(
     private val authRepository: IAuthRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AuthUiState())
+    private val _uiState = MutableStateFlow(
+        AuthUiState(isSessionInitializing = authRepository.hasActiveFirebaseSession())
+    )
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     init {
-        observeCurrentUser()
+        observeAuthSession()
+        observeLastUsedEmail()
     }
 
-    private fun observeCurrentUser() {
-        authRepository.getCurrentUser()
-            .onEach { user ->
-                _uiState.value = _uiState.value.copy(currentUser = user)
-                user?.coupleId?.let { coupleId ->
-                    observeCouple(coupleId)
-                }
+    private fun observeLastUsedEmail() {
+        authRepository.getLastUsedEmail()
+            .onEach { email ->
+                _uiState.value = _uiState.value.copy(lastUsedEmail = email)
             }
             .launchIn(viewModelScope)
     }
 
-    fun observeCouple(coupleId: String) {
-        authRepository.observeCouple(coupleId)
-            .onEach { couple ->
-                _uiState.value = _uiState.value.copy(
-                    currentCouple = couple,
-                    isPairingSuccess = couple?.status == CoupleStatus.CONNECTED
-                )
+    private fun observeAuthSession() {
+        authRepository.observeAuthSession()
+            .onEach { session ->
+                if (session != null) {
+                    _uiState.value = _uiState.value.copy(
+                        currentUser = session.user,
+                        currentCouple = session.couple,
+                        isSessionInitializing = false,
+                        isPairingSuccess = session.couple?.status == CoupleStatus.CONNECTED
+                    )
+                } else {
+                    // Only clear session state if we are not mid-auth mutation (e.g. registration writing user doc)
+                    val isBusyAuthenticating = _uiState.value.isLoading && _uiState.value.currentUser == null
+                    if (!isBusyAuthenticating) {
+                        _uiState.value = _uiState.value.copy(
+                            currentUser = null,
+                            currentCouple = null,
+                            isSessionInitializing = false,
+                            isPairingSuccess = false
+                        )
+                    }
+                }
             }
             .launchIn(viewModelScope)
     }
@@ -69,16 +88,25 @@ class AuthViewModel(
         authRepository.loginWithEmail(email.trim(), pass.trim())
             .onEach { res ->
                 when (res) {
-                    is Resource.Loading -> _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+                    is Resource.Loading -> _uiState.value = _uiState.value.copy(
+                        isLoading = true,
+                        errorMessage = null
+                    )
                     is Resource.Success -> {
+                        val session = res.data
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
-                            currentUser = res.data,
-                            isLoginSuccess = true
+                            isSessionInitializing = false,
+                            currentUser = session.user,
+                            currentCouple = session.couple,
+                            isLoginSuccess = true,
+                            isPairingSuccess = session.couple?.status == CoupleStatus.CONNECTED
                         )
-                        res.data.coupleId?.let { observeCouple(it) }
                     }
-                    is Resource.Error -> _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = res.message)
+                    is Resource.Error -> _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = res.message
+                    )
                 }
             }
             .launchIn(viewModelScope)
@@ -93,13 +121,19 @@ class AuthViewModel(
         authRepository.sendSignInLinkToEmail(email.trim())
             .onEach { res ->
                 when (res) {
-                    is Resource.Loading -> _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+                    is Resource.Loading -> _uiState.value = _uiState.value.copy(
+                        isLoading = true,
+                        errorMessage = null
+                    )
                     is Resource.Success -> _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         emailLinkSent = true,
                         successMessage = "Tautan masuk telah dikirim ke $email"
                     )
-                    is Resource.Error -> _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = res.message)
+                    is Resource.Error -> _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = res.message
+                    )
                 }
             }
             .launchIn(viewModelScope)
@@ -122,13 +156,25 @@ class AuthViewModel(
         authRepository.registerWithEmail(name.trim(), email.trim(), pass.trim(), role)
             .onEach { res ->
                 when (res) {
-                    is Resource.Loading -> _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-                    is Resource.Success -> _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        currentUser = res.data,
-                        isRegisterSuccess = true
+                    is Resource.Loading -> _uiState.value = _uiState.value.copy(
+                        isLoading = true,
+                        errorMessage = null
                     )
-                    is Resource.Error -> _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = res.message)
+                    is Resource.Success -> {
+                        val session = res.data
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            isSessionInitializing = false,
+                            currentUser = session.user,
+                            currentCouple = session.couple,
+                            isRegisterSuccess = true,
+                            isPairingSuccess = session.couple?.status == CoupleStatus.CONNECTED
+                        )
+                    }
+                    is Resource.Error -> _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = res.message
+                    )
                 }
             }
             .launchIn(viewModelScope)
@@ -139,15 +185,25 @@ class AuthViewModel(
         authRepository.generatePairingCode(user)
             .onEach { res ->
                 when (res) {
-                    is Resource.Loading -> _uiState.value = _uiState.value.copy(isLoading = true)
+                    is Resource.Loading -> _uiState.value = _uiState.value.copy(
+                        isLoading = true,
+                        errorMessage = null
+                    )
                     is Resource.Success -> {
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
-                            currentCouple = res.data
+                            currentCouple = res.data,
+                            currentUser = _uiState.value.currentUser?.copy(
+                                coupleId = res.data.id,
+                                pairingCode = res.data.pairingCode
+                            ),
+                            isPairingSuccess = res.data.status == CoupleStatus.CONNECTED
                         )
-                        observeCouple(res.data.id)
                     }
-                    is Resource.Error -> _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = res.message)
+                    is Resource.Error -> _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = res.message
+                    )
                 }
             }
             .launchIn(viewModelScope)
@@ -163,16 +219,21 @@ class AuthViewModel(
         authRepository.requestLinkWithCode(user, code.trim())
             .onEach { res ->
                 when (res) {
-                    is Resource.Loading -> _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+                    is Resource.Loading -> _uiState.value = _uiState.value.copy(
+                        isLoading = true,
+                        errorMessage = null
+                    )
                     is Resource.Success -> {
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
                             currentCouple = res.data,
                             successMessage = "Permintaan berhasil dikirim ke istri."
                         )
-                        observeCouple(res.data.id)
                     }
-                    is Resource.Error -> _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = res.message)
+                    is Resource.Error -> _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = res.message
+                    )
                 }
             }
             .launchIn(viewModelScope)
@@ -183,7 +244,10 @@ class AuthViewModel(
         authRepository.acceptLinkRequest(coupleId)
             .onEach { res ->
                 when (res) {
-                    is Resource.Loading -> _uiState.value = _uiState.value.copy(isLoading = true)
+                    is Resource.Loading -> _uiState.value = _uiState.value.copy(
+                        isLoading = true,
+                        errorMessage = null
+                    )
                     is Resource.Success -> {
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
@@ -192,7 +256,10 @@ class AuthViewModel(
                             successMessage = "Akun berhasil dihubungkan!"
                         )
                     }
-                    is Resource.Error -> _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = res.message)
+                    is Resource.Error -> _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = res.message
+                    )
                 }
             }
             .launchIn(viewModelScope)
@@ -203,12 +270,66 @@ class AuthViewModel(
         authRepository.rejectLinkRequest(coupleId)
             .onEach { res ->
                 when (res) {
-                    is Resource.Loading -> _uiState.value = _uiState.value.copy(isLoading = true)
-                    is Resource.Success -> _uiState.value = _uiState.value.copy(isLoading = false, successMessage = "Permintaan ditolak.")
-                    is Resource.Error -> _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = res.message)
+                    is Resource.Loading -> _uiState.value = _uiState.value.copy(
+                        isLoading = true,
+                        errorMessage = null
+                    )
+                    is Resource.Success -> _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Permintaan ditolak."
+                    )
+                    is Resource.Error -> _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = res.message
+                    )
                 }
             }
             .launchIn(viewModelScope)
+    }
+
+    fun updatePregnancyStartDate(pregnancyStartDate: Long) {
+        val user = _uiState.value.currentUser
+        if (user?.role != UserRole.ISTRI) {
+            _uiState.value = _uiState.value.copy(
+                errorMessage = "Hanya akun istri yang dapat mengatur tanggal kehamilan."
+            )
+            return
+        }
+        val coupleId = _uiState.value.currentCouple?.id ?: user.coupleId
+        if (coupleId.isNullOrBlank()) {
+            _uiState.value = _uiState.value.copy(
+                errorMessage = "Data pasangan belum ditemukan."
+            )
+            return
+        }
+
+        authRepository.updatePregnancyStartDate(coupleId, pregnancyStartDate)
+            .onEach { res ->
+                when (res) {
+                    is Resource.Loading -> _uiState.value = _uiState.value.copy(
+                        isUpdatingPregnancyDate = true,
+                        isPregnancyDateSaved = false,
+                        errorMessage = null,
+                        successMessage = null
+                    )
+                    is Resource.Success -> _uiState.value = _uiState.value.copy(
+                        isUpdatingPregnancyDate = false,
+                        isPregnancyDateSaved = true,
+                        currentCouple = res.data,
+                        successMessage = "Tanggal kehamilan berhasil disimpan!"
+                    )
+                    is Resource.Error -> _uiState.value = _uiState.value.copy(
+                        isUpdatingPregnancyDate = false,
+                        isPregnancyDateSaved = false,
+                        errorMessage = res.message
+                    )
+                }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    fun resetPregnancyDateSavedFlag() {
+        _uiState.value = _uiState.value.copy(isPregnancyDateSaved = false)
     }
 
     fun clearMessages() {
@@ -217,8 +338,14 @@ class AuthViewModel(
 
     fun logout() {
         viewModelScope.launch {
+            val preservedEmail = _uiState.value.currentUser?.email
+                ?.takeIf { it.isNotBlank() }
+                ?: _uiState.value.lastUsedEmail
             authRepository.logout()
-            _uiState.value = AuthUiState()
+            _uiState.value = AuthUiState(
+                lastUsedEmail = preservedEmail,
+                isSessionInitializing = false
+            )
         }
     }
 }

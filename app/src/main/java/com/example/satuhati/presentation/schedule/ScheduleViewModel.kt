@@ -6,6 +6,7 @@ import com.example.satuhati.data.repository.ScheduleRepositoryImpl
 import com.example.satuhati.domain.model.AncSchedule
 import com.example.satuhati.domain.model.VisitType
 import com.example.satuhati.domain.repository.IScheduleRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,22 +30,36 @@ class ScheduleViewModel(
     val uiState: StateFlow<ScheduleUiState> = _uiState.asStateFlow()
 
     private var currentCoupleId: String = ""
+    private var schedulesJob: Job? = null
 
     fun loadSchedules(coupleId: String) {
-        if (coupleId.isBlank()) return
+        if (coupleId.isBlank() || currentCoupleId == coupleId) return
         currentCoupleId = coupleId
+        schedulesJob?.cancel()
         _uiState.update { it.copy(isLoading = true) }
 
-        viewModelScope.launch {
+        schedulesJob = viewModelScope.launch {
             scheduleRepository.getSchedules(coupleId).collect { list ->
-                _uiState.update {
-                    it.copy(
-                        schedules = list.sortedBy { s -> s.dateEpochMillis },
+                val sortedList = list.sortedBy { s -> s.dateEpochMillis }
+                _uiState.update { state ->
+                    val updatedSelected = state.selectedSchedule?.let { sel ->
+                        sortedList.find { it.id == sel.id } ?: sel
+                    }
+                    state.copy(
+                        schedules = sortedList,
+                        selectedSchedule = updatedSelected,
                         isLoading = false
                     )
                 }
             }
         }
+    }
+
+    fun clear() {
+        schedulesJob?.cancel()
+        schedulesJob = null
+        currentCoupleId = ""
+        _uiState.value = ScheduleUiState()
     }
 
     fun addSchedule(

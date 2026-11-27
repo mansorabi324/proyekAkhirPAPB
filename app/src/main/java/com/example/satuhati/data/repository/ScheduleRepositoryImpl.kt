@@ -1,56 +1,31 @@
 package com.example.satuhati.data.repository
 
-import com.example.satuhati.data.local.dao.ScheduleDao
-import com.example.satuhati.data.local.entity.AncScheduleEntity
 import com.example.satuhati.data.remote.service.FirestoreScheduleService
 import com.example.satuhati.domain.model.AncSchedule
 import com.example.satuhati.domain.model.HusbandChecklistItem
 import com.example.satuhati.domain.model.VisitType
 import com.example.satuhati.domain.repository.IScheduleRepository
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
 class ScheduleRepositoryImpl(
-    private val firestoreService: FirestoreScheduleService,
-    private val scheduleDao: ScheduleDao,
-    private val externalScope: CoroutineScope = CoroutineScope(Dispatchers.IO)
+    private val firestoreService: FirestoreScheduleService
 ) : IScheduleRepository {
 
-    private var activeCoupleId: String? = null
-
-    override fun getSchedules(coupleId: String): Flow<List<AncSchedule>> {
-        if (activeCoupleId != coupleId) {
-            activeCoupleId = coupleId
-            // Sync from remote Firestore to Room database in background
-            firestoreService.observeSchedules(coupleId)
-                .onEach { remoteSchedules ->
-                    withContext(Dispatchers.IO) {
-                        if (remoteSchedules.isNotEmpty()) {
-                            scheduleDao.insertSchedules(remoteSchedules.map { AncScheduleEntity.fromDomain(it) })
-                        }
-                    }
-                }
-                .launchIn(externalScope)
+    override fun getSchedules(coupleId: String): Flow<List<AncSchedule>> = flow {
+        try {
+            firestoreService.seedDefaultSchedulesIfNeeded(
+                coupleId = coupleId,
+                defaults = generateDefaultKemenkesSchedules(coupleId)
+            )
+        } catch (_: Exception) {
+            // Proceed to observe existing schedules even if seeding check encounters a transient error
         }
-
-        return scheduleDao.getSchedulesFlow(coupleId).map { entities ->
-            if (entities.isEmpty()) {
-                // If local database has no schedules yet, provide default Kemenkes K1-K6 template
-                val defaults = generateDefaultKemenkesSchedules(coupleId)
-                withContext(Dispatchers.IO) {
-                    scheduleDao.insertSchedules(defaults.map { AncScheduleEntity.fromDomain(it) })
-                }
-                defaults
-            } else {
-                entities.map { it.toDomain() }
-            }
-        }
+        emitAll(firestoreService.observeSchedules(coupleId))
     }
 
     override suspend fun saveSchedule(schedule: AncSchedule): Result<Unit> = withContext(Dispatchers.IO) {
@@ -64,10 +39,6 @@ class ScheduleRepositoryImpl(
                 schedule
             }
 
-            // Save to Room immediately
-            scheduleDao.insertSchedule(AncScheduleEntity.fromDomain(finalSchedule))
-
-            // Push to Firebase Firestore
             firestoreService.saveSchedule(finalSchedule)
             Result.success(Unit)
         } catch (e: Exception) {
@@ -81,7 +52,6 @@ class ScheduleRepositoryImpl(
         isCompleted: Boolean
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            scheduleDao.updateCompletionStatus(scheduleId, isCompleted)
             firestoreService.updateCompletion(coupleId, scheduleId, isCompleted)
             Result.success(Unit)
         } catch (e: Exception) {
@@ -96,14 +66,11 @@ class ScheduleRepositoryImpl(
         isChecked: Boolean
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val entity = scheduleDao.getScheduleById(scheduleId)
-            if (entity != null) {
-                val currentSchedule = entity.toDomain()
+            val currentSchedule = firestoreService.getScheduleById(coupleId, scheduleId)
+            if (currentSchedule != null) {
                 val updatedChecklist = currentSchedule.husbandChecklist.map { item ->
                     if (item.id == itemId) item.copy(isChecked = isChecked) else item
                 }
-                val updatedSchedule = currentSchedule.copy(husbandChecklist = updatedChecklist)
-                scheduleDao.insertSchedule(AncScheduleEntity.fromDomain(updatedSchedule))
                 firestoreService.updateChecklist(coupleId, scheduleId, updatedChecklist)
             }
             Result.success(Unit)
@@ -114,7 +81,6 @@ class ScheduleRepositoryImpl(
 
     override suspend fun deleteSchedule(coupleId: String, scheduleId: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            scheduleDao.deleteScheduleById(scheduleId)
             firestoreService.deleteSchedule(coupleId, scheduleId)
             Result.success(Unit)
         } catch (e: Exception) {

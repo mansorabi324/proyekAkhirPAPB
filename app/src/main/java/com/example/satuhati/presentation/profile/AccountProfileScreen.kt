@@ -1,5 +1,6 @@
 package com.example.satuhati.presentation.profile
 
+import android.app.DatePickerDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -22,18 +23,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,25 +47,73 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.satuhati.core.common.DateUtils
+import com.example.satuhati.core.common.PregnancyUtils
 import com.example.satuhati.domain.model.Couple
 import com.example.satuhati.domain.model.User
 import com.example.satuhati.domain.model.UserRole
+import com.example.satuhati.ui.theme.BorderNeutral
+import com.example.satuhati.ui.theme.InputBackground
 import com.example.satuhati.ui.theme.PrimaryBlue
 import com.example.satuhati.ui.theme.ScreenBackground
 import com.example.satuhati.ui.theme.SoftBlueTint
 import com.example.satuhati.ui.theme.StatusSuccess
+import com.example.satuhati.ui.theme.StatusWarning
+import com.example.satuhati.ui.theme.StatusWarningSoft
 import com.example.satuhati.ui.theme.TextDark
 import com.example.satuhati.ui.theme.TextMuted
+import java.util.Calendar
 
 @Composable
 fun AccountProfileScreen(
     user: User?,
     couple: Couple?,
+    isUpdatingPregnancyDate: Boolean = false,
+    errorMessage: String? = null,
+    successMessage: String? = null,
+    onSavePregnancyDate: (Long) -> Unit = {},
+    onClearMessages: () -> Unit = {},
     onLogoutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val isWife = user?.role == UserRole.ISTRI
+
+    var selectedDateMillis by remember(couple?.pregnancyStartDate) {
+        mutableStateOf(couple?.pregnancyStartDate)
+    }
+
+    val pregnancyInfo = remember(selectedDateMillis) {
+        selectedDateMillis?.let { PregnancyUtils.calculate(it) }
+    }
+
+    val hasUnsavedDateChange = selectedDateMillis != null &&
+        selectedDateMillis != couple?.pregnancyStartDate
+
+    LaunchedEffect(successMessage) {
+        if (!successMessage.isNullOrBlank()) {
+            Toast.makeText(context, successMessage, Toast.LENGTH_SHORT).show()
+            onClearMessages()
+        }
+    }
+
+    fun openPregnancyDatePicker() {
+        val cal = Calendar.getInstance().apply {
+            selectedDateMillis?.let { timeInMillis = it }
+        }
+        val dialog = DatePickerDialog(
+            context,
+            { _, year, month, dayOfMonth ->
+                selectedDateMillis = PregnancyUtils.createDateMillis(year, month, dayOfMonth)
+            },
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH),
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+        dialog.datePicker.maxDate = System.currentTimeMillis()
+        dialog.datePicker.minDate = PregnancyUtils.getMinSelectableDateMillis()
+        dialog.show()
+    }
 
     Column(
         modifier = modifier
@@ -216,6 +269,196 @@ fun AccountProfileScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        // Informasi Kehamilan Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Informasi Kehamilan",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextDark
+                    )
+
+                    val savedInfo = remember(couple?.pregnancyStartDate) {
+                        couple?.pregnancyStartDate?.let { PregnancyUtils.calculate(it) }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (savedInfo != null) SoftBlueTint else StatusWarningSoft)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (savedInfo != null) "Trimester ${savedInfo.trimester}" else "Belum Diatur",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (savedInfo != null) PrimaryBlue else StatusWarning
+                        )
+                    }
+                }
+
+                if (isWife) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Tanggal Mulai Kehamilan (HPHT)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextDark
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(InputBackground)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (hasUnsavedDateChange) PrimaryBlue else BorderNeutral,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable { openPregnancyDatePicker() }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = selectedDateMillis?.let { DateUtils.formatDateOnly(it) }
+                                    ?: "Pilih tanggal mulai kehamilan",
+                                fontSize = 14.sp,
+                                fontWeight = if (selectedDateMillis != null) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selectedDateMillis != null) TextDark else Color(0xFF94A3B8)
+                            )
+
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = "Pilih Tanggal Kehamilan",
+                                tint = PrimaryBlue,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Text(
+                            text = "Ketuk untuk memilih atau memperbarui tanggal mulai kehamilan.",
+                            fontSize = 11.sp,
+                            color = TextMuted
+                        )
+                    }
+
+                    pregnancyInfo?.let { info ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFF8FAFF))
+                                .border(1.dp, Color(0xFFD9E2FF), RoundedCornerShape(12.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Usia Kehamilan: Minggu ke-${info.currentWeek} (Trimester ${info.trimester})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PrimaryBlue
+                            )
+                            Text(
+                                text = "Perkiraan Hari Lahir (HPL): ${DateUtils.formatDateOnly(info.dueDateMillis)} (${info.daysRemaining} hari lagi)",
+                                fontSize = 12.sp,
+                                color = TextDark
+                            )
+                        }
+                    }
+
+                    if (!errorMessage.isNullOrBlank()) {
+                        Text(
+                            text = errorMessage,
+                            fontSize = 12.sp,
+                            color = Color(0xFFDC2626),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    if (hasUnsavedDateChange || couple?.pregnancyStartDate == null) {
+                        Button(
+                            onClick = {
+                                selectedDateMillis?.let { onSavePregnancyDate(it) }
+                            },
+                            enabled = selectedDateMillis != null && hasUnsavedDateChange && !isUpdatingPregnancyDate,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                        ) {
+                            if (isUpdatingPregnancyDate) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text(
+                                    text = if (couple?.pregnancyStartDate == null) {
+                                        "Simpan Tanggal Kehamilan"
+                                    } else {
+                                        "Perbarui Tanggal Kehamilan"
+                                    },
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val husbandViewInfo = remember(couple?.pregnancyStartDate) {
+                        couple?.pregnancyStartDate?.let { PregnancyUtils.calculate(it) }
+                    }
+                    if (husbandViewInfo != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Tanggal Mulai (HPHT): ${DateUtils.formatDateOnly(husbandViewInfo.startDateMillis)}",
+                                fontSize = 13.sp,
+                                color = TextDark
+                            )
+                            Text(
+                                text = "Usia Kehamilan: Minggu ke-${husbandViewInfo.currentWeek} (Trimester ${husbandViewInfo.trimester})",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PrimaryBlue
+                            )
+                            Text(
+                                text = "Perkiraan Hari Lahir (HPL): ${DateUtils.formatDateOnly(husbandViewInfo.dueDateMillis)} (${husbandViewInfo.daysRemaining} hari lagi)",
+                                fontSize = 12.sp,
+                                color = TextMuted
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "Tanggal mulai kehamilan belum diatur oleh istri. Minta istri untuk mengaturnya di halaman Akun.",
+                            fontSize = 12.sp,
+                            color = TextMuted,
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         // About SatuHati Card
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -234,7 +477,7 @@ fun AccountProfileScreen(
                     color = TextDark
                 )
                 Text(
-                    text = "SatuHati adalah aplikasi pendampingan kehamilan interaktif pasangan suami-istri berbasis MVVM Clean Architecture, Room Database (SQLite offline-first), dan Firebase Firestore cloud synchronization.",
+                    text = "SatuHati adalah aplikasi pendampingan kehamilan interaktif pasangan suami-istri berbasis MVVM Clean Architecture dengan penyimpanan dan sinkronisasi cloud Firebase Firestore.",
                     fontSize = 12.sp,
                     color = TextMuted,
                     lineHeight = 16.sp

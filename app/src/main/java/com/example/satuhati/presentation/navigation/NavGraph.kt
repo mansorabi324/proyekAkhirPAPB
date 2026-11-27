@@ -1,9 +1,15 @@
 package com.example.satuhati.presentation.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -14,6 +20,7 @@ import com.example.satuhati.presentation.auth.AuthViewModel
 import com.example.satuhati.presentation.auth.EnterPairingCodeScreen
 import com.example.satuhati.presentation.auth.LandingScreen
 import com.example.satuhati.presentation.auth.LoginScreen
+import com.example.satuhati.presentation.auth.PregnancyDateSetupScreen
 import com.example.satuhati.presentation.auth.RegisterScreen
 import com.example.satuhati.presentation.auth.ShowPairingCodeScreen
 import com.example.satuhati.presentation.home.HomeScreen
@@ -31,6 +38,8 @@ import com.example.satuhati.presentation.schedule.AddScheduleScreen
 import com.example.satuhati.presentation.schedule.AncTimelineScreen
 import com.example.satuhati.presentation.schedule.HusbandScheduleScreen
 import com.example.satuhati.presentation.schedule.ScheduleViewModel
+import com.example.satuhati.ui.theme.PrimaryBlue
+import com.example.satuhati.ui.theme.ScreenBackground
 
 sealed class Screen(val route: String) {
     object Landing : Screen("landing")
@@ -38,6 +47,7 @@ sealed class Screen(val route: String) {
     object Register : Screen("register")
     object ShowCode : Screen("show_code")
     object EnterCode : Screen("enter_code")
+    object PregnancyDateSetup : Screen("pregnancy_date_setup")
     object MainDashboard : Screen("main_dashboard")
     object WifeNotes : Screen("wife_notes")
     object AddNote : Screen("add_note")
@@ -67,16 +77,95 @@ fun SatuHatiNavGraph(
     val learningUiState by learningViewModel.uiState.collectAsState()
     val scheduleUiState by scheduleViewModel.uiState.collectAsState()
 
-    val startDestination = when {
-        uiState.currentUser == null -> Screen.Landing.route
-        uiState.currentCouple?.status == CoupleStatus.CONNECTED -> Screen.MainDashboard.route
-        uiState.currentUser?.role == UserRole.ISTRI -> Screen.ShowCode.route
-        else -> Screen.EnterCode.route
+    if (uiState.isSessionInitializing) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(ScreenBackground),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = PrimaryBlue)
+        }
+        return
+    }
+
+    val initialStartDestination = remember {
+        when {
+            uiState.currentUser == null -> Screen.Landing.route
+            uiState.currentCouple?.status == CoupleStatus.CONNECTED -> {
+                if (uiState.currentUser?.role == UserRole.ISTRI &&
+                    uiState.currentCouple?.pregnancyStartDate == null
+                ) {
+                    Screen.PregnancyDateSetup.route
+                } else {
+                    Screen.MainDashboard.route
+                }
+            }
+            uiState.currentUser?.role == UserRole.ISTRI -> Screen.ShowCode.route
+            else -> Screen.EnterCode.route
+        }
+    }
+
+    LaunchedEffect(
+        uiState.currentUser?.id,
+        uiState.currentUser?.role,
+        uiState.currentCouple?.status,
+        uiState.currentCouple?.pregnancyStartDate
+    ) {
+        val currentRoute = navController.currentBackStackEntry?.destination?.route
+        val user = uiState.currentUser
+        val couple = uiState.currentCouple
+        val authAndPairingRoutes = setOf(
+            Screen.Landing.route,
+            Screen.Login.route,
+            Screen.Register.route,
+            Screen.ShowCode.route,
+            Screen.EnterCode.route
+        )
+
+        if (user == null) {
+            if (currentRoute != null && currentRoute !in setOf(
+                    Screen.Landing.route,
+                    Screen.Login.route,
+                    Screen.Register.route
+                )
+            ) {
+                navController.navigate(Screen.Landing.route) {
+                    popUpTo(0) { inclusive = true }
+                }
+            }
+        } else if (couple?.status == CoupleStatus.CONNECTED) {
+            if (currentRoute in authAndPairingRoutes) {
+                val targetRoute = if (user.role == UserRole.ISTRI && couple.pregnancyStartDate == null) {
+                    Screen.PregnancyDateSetup.route
+                } else {
+                    Screen.MainDashboard.route
+                }
+                navController.navigate(targetRoute) {
+                    popUpTo(0) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        } else {
+            val targetPairingRoute = if (user.role == UserRole.ISTRI) {
+                Screen.ShowCode.route
+            } else {
+                Screen.EnterCode.route
+            }
+            if ((currentRoute in authAndPairingRoutes || currentRoute == Screen.PregnancyDateSetup.route) &&
+                currentRoute != targetPairingRoute
+            ) {
+                navController.navigate(targetPairingRoute) {
+                    popUpTo(0) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        }
     }
 
     NavHost(
         navController = navController,
-        startDestination = startDestination,
+        startDestination = initialStartDestination,
         modifier = modifier.fillMaxSize()
     ) {
         composable(Screen.Landing.route) {
@@ -127,9 +216,51 @@ fun SatuHatiNavGraph(
                 onGenerateNewCode = { authViewModel.generatePairingCode() },
                 onAcceptRequest = { authViewModel.acceptRequest() },
                 onRejectRequest = { authViewModel.rejectRequest() },
+                onLogoutClick = {
+                    authViewModel.logout()
+                    navController.navigate(Screen.Landing.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
                 onConnectedNavigate = {
+                    val target = if (uiState.currentCouple?.pregnancyStartDate == null) {
+                        Screen.PregnancyDateSetup.route
+                    } else {
+                        Screen.MainDashboard.route
+                    }
+                    navController.navigate(target) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
+        composable(Screen.PregnancyDateSetup.route) {
+            PregnancyDateSetupScreen(
+                uiState = uiState,
+                onSavePregnancyDate = { dateMillis ->
+                    authViewModel.updatePregnancyStartDate(dateMillis)
+                },
+                onSkipForNow = {
+                    authViewModel.clearMessages()
                     navController.navigate(Screen.MainDashboard.route) {
-                        popUpTo(Screen.ShowCode.route) { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                onLogoutClick = {
+                    authViewModel.logout()
+                    navController.navigate(Screen.Landing.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                onCompletedNavigate = {
+                    authViewModel.resetPregnancyDateSavedFlag()
+                    authViewModel.clearMessages()
+                    navController.navigate(Screen.MainDashboard.route) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             )
@@ -141,9 +272,16 @@ fun SatuHatiNavGraph(
                 onSubmitCode = { code ->
                     authViewModel.submitPairingCode(code)
                 },
+                onLogoutClick = {
+                    authViewModel.logout()
+                    navController.navigate(Screen.Landing.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
                 onConnectedNavigate = {
                     navController.navigate(Screen.MainDashboard.route) {
-                        popUpTo(Screen.EnterCode.route) { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             )
@@ -175,6 +313,11 @@ fun SatuHatiNavGraph(
                     } else {
                         navController.navigate(Screen.AncTimeline.route)
                     }
+                },
+                onNavigateToProfile = {
+                    navController.navigate(Screen.AccountProfile.route) {
+                        launchSingleTop = true
+                    }
                 }
             )
         }
@@ -183,6 +326,16 @@ fun SatuHatiNavGraph(
             AccountProfileScreen(
                 user = uiState.currentUser,
                 couple = uiState.currentCouple,
+                isUpdatingPregnancyDate = uiState.isUpdatingPregnancyDate,
+                errorMessage = uiState.errorMessage,
+                successMessage = uiState.successMessage,
+                onSavePregnancyDate = { dateMillis ->
+                    authViewModel.updatePregnancyStartDate(dateMillis)
+                },
+                onClearMessages = {
+                    authViewModel.clearMessages()
+                    authViewModel.resetPregnancyDateSavedFlag()
+                },
                 onLogoutClick = {
                     authViewModel.logout()
                     navController.navigate(Screen.Landing.route) {
@@ -195,6 +348,7 @@ fun SatuHatiNavGraph(
         composable(Screen.WifeNotes.route) {
             WifeNotesScreen(
                 notes = notesUiState.notes,
+                pregnancyStartDate = uiState.currentCouple?.pregnancyStartDate,
                 onNavigateToAddNote = {
                     notesViewModel.resetSavingState()
                     navController.navigate(Screen.AddNote.route)
@@ -224,6 +378,7 @@ fun SatuHatiNavGraph(
             HusbandNotesScreen(
                 notes = notesUiState.notes,
                 coupleId = uiState.currentUser?.coupleId,
+                pregnancyStartDate = uiState.currentCouple?.pregnancyStartDate,
                 onMarkAllAsRead = {
                     uiState.currentUser?.coupleId?.let { cId ->
                         notesViewModel.markAllAsRead(cId)
@@ -241,6 +396,7 @@ fun SatuHatiNavGraph(
             LearningCatalogScreen(
                 uiState = learningUiState,
                 userRole = uiState.currentUser?.role ?: UserRole.ISTRI,
+                pregnancyStartDate = uiState.currentCouple?.pregnancyStartDate,
                 onSelectTrimester = { trimester ->
                     learningViewModel.selectTrimester(trimester)
                 },

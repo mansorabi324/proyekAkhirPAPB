@@ -17,6 +17,11 @@ object DateUtils {
         return sdf.format(Date(timeMillis))
     }
 
+    fun formatFullDate(timeMillis: Long): String {
+        val sdf = SimpleDateFormat("EEEE, d MMMM yyyy", localeId)
+        return sdf.format(Date(timeMillis))
+    }
+
     fun formatShortDate(timeMillis: Long): String {
         val sdf = SimpleDateFormat("d MMMM", localeId)
         return sdf.format(Date(timeMillis))
